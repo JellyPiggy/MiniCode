@@ -1,0 +1,21 @@
+[project]
+name = "mini-code"
+version = "0.1.0"
+description = "A terminal AI coding assistant"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+mini-code = "mini_code.__main__:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["mini_code"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.3",
+]
