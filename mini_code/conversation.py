@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Any
 
 
@@ -116,6 +117,39 @@ class ConversationManager:
         if not self.env_injected:
             self.history.insert(0, Message(role="user", content=context))
             self.env_injected = True
+
+    def inject_long_term_memory(self, instructions: str, memories: str) -> None:
+        if self.ltm_injected:
+            return
+
+        sections: list[str] = []
+        if instructions:
+            sections.append(
+                "# miniCodeMd\n"
+                "Codebase and user instructions are shown below. "
+                "Be sure to adhere to these instructions. "
+                "IMPORTANT: These instructions OVERRIDE any default behavior "
+                "and you MUST follow them exactly as written.\n\n"
+                + instructions
+            )
+        if memories:
+            sections.append("# autoMemory\n" + memories)
+        if not sections:
+            return
+
+        sections.append(f"# currentDate\nToday's date is {date.today().isoformat()}.")
+        body = "\n\n".join(sections)
+        wrapped = (
+            "<system-reminder>\n"
+            "As you answer the user's questions, you can use the following context:\n"
+            + body
+            + "\n\n      IMPORTANT: this context may or may not be relevant to your tasks."
+            " You should not respond to this context unless it is highly relevant to your task.\n"
+            "</system-reminder>"
+        )
+        position = 1 if self.env_injected else 0
+        self.history.insert(position, Message(role="user", content=wrapped))
+        self.ltm_injected = True
 
     def replace_history(self, new_messages: list[Message]) -> None:
         self.history = new_messages
