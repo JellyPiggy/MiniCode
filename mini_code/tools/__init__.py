@@ -123,8 +123,11 @@ def create_default_registry(
     file_cache: FileCache | None = None,
     file_history: Any = None,
 ) -> ToolRegistry:
+    from mini_code.tools.bash import Bash
     from mini_code.tools.edit_file import EditFile
     from mini_code.tools.file_state_cache import FileStateCache
+    from mini_code.tools.glob import Glob
+    from mini_code.tools.grep import Grep
     from mini_code.tools.read_file import ReadFile
     from mini_code.tools.write_file import WriteFile
 
@@ -147,4 +150,7 @@ def create_default_registry(
             file_state_cache=file_state_cache,
         )
     )
+    registry.register(Bash())
+    registry.register(Glob())
+    registry.register(Grep())
     return registry
