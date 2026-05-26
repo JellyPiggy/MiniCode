@@ -1,12 +1,33 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
+import logging
+import os
+import sys
+from pathlib import Path
 
+from mini_code.config import ConfigError, load_config
+from mini_code.permissions import PermissionMode
 
 def main() -> None:
+    Path(".mini_code").mkdir(parents=True, exist_ok=True)
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(name)s %(message)s",
+        filename=".mini_code/debug.log",
+        filemode="w",
+    )
+
     parser = argparse.ArgumentParser(
         prog="mini-code",
         description="Mini Code terminal coding assistant",
+    )
+    parser.add_argument(
+        "--mode",
+        choices=[mode.value for mode in PermissionMode],
+        default=None,
+        help="Permission mode, overriding config.yaml",
     )
     parser.add_argument(
         "-p",
@@ -17,10 +38,59 @@ def main() -> None:
     args = parser.parse_args()
 
     if args.p is not None:
-        print("Mini Code non-interactive mode is not implemented yet.")
+        try:
+            config = load_config()
+        except ConfigError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            sys.exit(1)
+        mode = PermissionMode(args.mode or config.permission_mode)
+        asyncio.run(_run_prompt(config, mode, args.p))
         return
 
-    print("Mini Code project skeleton is ready.")
+    print("Mini Code interactive UI is not implemented yet. Use -p to run a prompt.")
+
+
+async def _run_prompt(config, permission_mode: PermissionMode, prompt: str) -> None:
+    from mini_code.agent import Agent
+    from mini_code.client import create_client, resolve_context_window
+    from mini_code.conversation import ConversationManager
+    from mini_code.instructions import load_instructions
+    from mini_code.permissions import (
+        DangerousCommandDetector,
+        PathSandbox,
+        PermissionChecker,
+        RuleEngine,
+    )
+    from mini_code.tools import create_default_registry
+
+    provider = config.providers[0]
+    await resolve_context_window(provider)
+    client = create_client(provider)
+    work_dir = os.getcwd()
+    home = Path.home()
+
+    checker = PermissionChecker(
+        detector=DangerousCommandDetector(),
+        sandbox=PathSandbox(work_dir),
+        rule_engine=RuleEngine(
+            user_rules_path=home / ".mini_code" / "permissions.yaml",
+            project_rules_path=Path(work_dir) / ".mini_code" / "permissions.yaml",
+            local_rules_path=Path(work_dir) / ".mini_code" / "permissions.local.yaml",
+        ),
+        mode=permission_mode,
+    )
+
+    agent = Agent(
+        client=client,
+        registry=create_default_registry(),
+        protocol=provider.protocol,
+        work_dir=work_dir,
+        permission_checker=checker,
+        context_window=provider.get_context_window(),
+        instructions_content=load_instructions(work_dir),
+    )
+    result = await agent.run_to_completion(prompt, ConversationManager())
+    print(result, flush=True)
 
 
 if __name__ == "__main__":
