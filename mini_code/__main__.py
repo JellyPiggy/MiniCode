@@ -47,7 +47,24 @@ def main() -> None:
         asyncio.run(_run_prompt(config, mode, args.p))
         return
 
-    print("Mini Code interactive UI is not implemented yet. Use -p to run a prompt.")
+    try:
+        config = load_config()
+    except ConfigError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        sys.exit(1)
+
+    mode = PermissionMode(args.mode or config.permission_mode)
+    try:
+        from mini_code.app import MiniCodeApp
+    except RuntimeError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        sys.exit(1)
+
+    app = MiniCodeApp(
+        providers=config.providers,
+        permission_mode=mode,
+    )
+    app.run()
 
 
 async def _run_prompt(config, permission_mode: PermissionMode, prompt: str) -> None:
