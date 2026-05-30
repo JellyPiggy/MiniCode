@@ -29,6 +29,8 @@ from mini_code.agent import (
 )
 from mini_code.cache import FileCache
 from mini_code.client import create_client, resolve_context_window
+from mini_code.commands import CommandContext, CommandRegistry, parse_command
+from mini_code.commands.handlers import register_all_commands
 from mini_code.config import ProviderConfig
 from mini_code.conversation import ConversationManager
 from mini_code.filehistory import FileHistory
@@ -188,6 +190,8 @@ class MiniCodeApp(App):
         self._active_response: Markdown | None = None
         self._tool_blocks: dict[str, ToolCallBlock] = {}
         self._running_task: asyncio.Task | None = None
+        self.command_registry = CommandRegistry()
+        register_all_commands(self.command_registry)
 
     def compose(self) -> ComposeResult:
         yield Static("Mini Code", id="title-bar")
@@ -252,6 +256,11 @@ class MiniCodeApp(App):
         return self._active_response
 
     async def on_chat_input_submitted(self, message: ChatInput.Submitted) -> None:
+        name, args, is_command = parse_command(message.text)
+        if is_command:
+            await self._handle_command(name, args)
+            return
+
         if self.agent is None:
             self._append_system("Agent is still starting.")
             return
@@ -298,6 +307,52 @@ class MiniCodeApp(App):
                     break
         except Exception as exc:
             self._chat().mount(Static(f"[red]{exc}[/red]", classes="error-message"))
+
+    async def _handle_command(self, name: str, args: str) -> None:
+        if not name:
+            self.add_system_message("Use /help to see available commands.")
+            return
+        command = self.command_registry.find(name)
+        if command is None:
+            self.add_system_message(f"Unknown command: /{name}. Use /help.")
+            return
+        ctx = CommandContext(
+            args=args,
+            agent=self.agent,
+            conversation=self.conversation,
+            session=None,
+            session_manager=None,
+            memory_manager=None,
+            ui=self,
+            config={"registry": self.command_registry, "command_name": name},
+        )
+        await command.handler(ctx)
+
+    def add_system_message(self, text: str) -> None:
+        self._append_system(text)
+
+    def send_user_message(self, text: str) -> None:
+        self.post_message(ChatInput.Submitted(text))
+
+    def set_plan_mode(self, enabled: bool) -> None:
+        if self.agent:
+            self.agent.set_permission_mode(
+                PermissionMode.PLAN if enabled else PermissionMode.DEFAULT
+            )
+
+    def get_token_count(self) -> tuple[int, int]:
+        if self.agent is None:
+            return 0, 0
+        return self.agent.total_input_tokens, self.agent.total_output_tokens
+
+    def refresh_status(self) -> None:
+        mode = self.agent.permission_mode.value if self.agent else self.permission_mode.value
+        self.query_one("#mode-label", Static).update(f"mode: {mode}")
+
+    def clear_chat(self) -> None:
+        chat = self._chat()
+        for child in list(chat.children):
+            child.remove()
 
     def on_inline_permission_widget_responded(
         self,

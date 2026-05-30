@@ -1,0 +1,146 @@
+from __future__ import annotations
+
+from mini_code.commands.registry import Command, CommandContext, CommandType
+from mini_code.permissions import PermissionMode
+
+
+def _format_aliases(command: Command) -> str:
+    if not command.aliases:
+        return command.name
+    return command.name + ", " + ", ".join(f"/{alias}" for alias in command.aliases)
+
+
+async def handle_help(ctx: CommandContext) -> None:
+    registry = ctx.config["registry"]
+
+    if ctx.args:
+        command = registry.find(ctx.args.lower())
+        if command is None:
+            ctx.ui.add_system_message(f"Unknown command: {ctx.args}. Use /help.")
+            return
+        lines = [f"/{command.name}"]
+        if command.aliases:
+            lines[0] += f"  aliases: {', '.join('/' + a for a in command.aliases)}"
+        lines.append(f"  {command.description}")
+        if command.usage:
+            lines.append(f"  Usage: {command.usage}")
+        if command.arg_prompt:
+            lines.append(f"  Arguments: {command.arg_prompt}")
+        ctx.ui.add_system_message("\n".join(lines))
+        return
+
+    lines = ["Available commands:"]
+    for command in registry.list_commands():
+        aliases = f"/{_format_aliases(command)}"
+        lines.append(f"  {aliases:<24} {command.description}")
+    lines.append("")
+    lines.append("Use /help <command> for details.")
+    ctx.ui.add_system_message("\n".join(lines))
+
+
+async def handle_clear(ctx: CommandContext) -> None:
+    ctx.ui.clear_chat()
+    ctx.ui.add_system_message("Cleared.")
+
+
+async def handle_status(ctx: CommandContext) -> None:
+    input_tokens, output_tokens = ctx.ui.get_token_count()
+    mode = ctx.agent.permission_mode.value if ctx.agent else "unknown"
+    ctx.ui.add_system_message(
+        f"Mode: {mode}\nInput tokens: {input_tokens}\nOutput tokens: {output_tokens}"
+    )
+
+
+async def handle_permission(ctx: CommandContext) -> None:
+    if ctx.agent is None:
+        ctx.ui.add_system_message("No agent is active.")
+        return
+    if not ctx.args:
+        ctx.ui.add_system_message(f"Permission mode: {ctx.agent.permission_mode.value}")
+        return
+    try:
+        mode = PermissionMode(ctx.args)
+    except ValueError:
+        choices = ", ".join(item.value for item in PermissionMode)
+        ctx.ui.add_system_message(f"Unknown permission mode. Choose one of: {choices}")
+        return
+    ctx.agent.set_permission_mode(mode)
+    ctx.ui.set_plan_mode(mode == PermissionMode.PLAN)
+    ctx.ui.refresh_status()
+    ctx.ui.add_system_message(f"Permission mode set to {mode.value}.")
+
+
+async def _placeholder(ctx: CommandContext) -> None:
+    ctx.ui.add_system_message(
+        f"/{ctx.config.get('command_name', 'command')} will be implemented in a later milestone."
+    )
+
+
+HELP_COMMAND = Command(
+    name="help",
+    aliases=["h", "?"],
+    description="Show command help",
+    usage="/help [command]",
+    type=CommandType.LOCAL,
+    handler=handle_help,
+)
+
+CLEAR_COMMAND = Command(
+    name="clear",
+    aliases=["cls"],
+    description="Clear the chat view",
+    usage="/clear",
+    type=CommandType.LOCAL_UI,
+    handler=handle_clear,
+)
+
+STATUS_COMMAND = Command(
+    name="status",
+    aliases=["s"],
+    description="Show current status",
+    usage="/status",
+    type=CommandType.LOCAL,
+    handler=handle_status,
+)
+
+PERMISSION_COMMAND = Command(
+    name="permission",
+    aliases=["perm"],
+    description="Show or change permission mode",
+    usage="/permission [mode]",
+    arg_prompt="default | acceptEdits | plan | bypassPermissions | custom | dontAsk",
+    type=CommandType.LOCAL,
+    handler=handle_permission,
+)
+
+COMPACT_COMMAND = Command(
+    name="compact",
+    description="Compact conversation context",
+    usage="/compact",
+    type=CommandType.LOCAL,
+    handler=_placeholder,
+)
+
+SESSION_COMMAND = Command(
+    name="session",
+    description="Manage sessions",
+    usage="/session",
+    type=CommandType.LOCAL,
+    handler=_placeholder,
+)
+
+MEMORY_COMMAND = Command(
+    name="memory",
+    description="Manage memory",
+    usage="/memory",
+    type=CommandType.LOCAL,
+    handler=_placeholder,
+)
+
+MCP_COMMAND = Command(
+    name="mcp",
+    description="Show MCP server status",
+    usage="/mcp",
+    type=CommandType.LOCAL,
+    handler=_placeholder,
+)

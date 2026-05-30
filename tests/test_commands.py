@@ -1,0 +1,194 @@
+from __future__ import annotations
+
+import asyncio
+from unittest.mock import AsyncMock
+
+import pytest
+
+from mini_code.commands.parser import complete, parse_command
+from mini_code.commands.registry import (
+    Command,
+    CommandContext,
+    CommandRegistry,
+    CommandType,
+)
+from mini_code.commands.handlers import register_all_commands
+from mini_code.commands.handlers.basic import handle_help, handle_permission, handle_status
+from mini_code.permissions import PermissionMode
+
+
+def _make_command(
+    name: str,
+    aliases: list[str] | None = None,
+    hidden: bool = False,
+    handler=None,
+) -> Command:
+    return Command(
+        name=name,
+        aliases=aliases or [],
+        description=f"Test {name}",
+        type=CommandType.LOCAL,
+        handler=handler or AsyncMock(),
+        hidden=hidden,
+    )
+
+
+class MockUI:
+    def __init__(self) -> None:
+        self.messages: list[str] = []
+        self.sent_messages: list[str] = []
+        self.plan_mode = False
+        self.cleared = False
+        self.refreshed = False
+
+    def add_system_message(self, text: str) -> None:
+        self.messages.append(text)
+
+    def send_user_message(self, text: str) -> None:
+        self.sent_messages.append(text)
+
+    def set_plan_mode(self, enabled: bool) -> None:
+        self.plan_mode = enabled
+
+    def get_token_count(self) -> tuple[int, int]:
+        return 100, 25
+
+    def refresh_status(self) -> None:
+        self.refreshed = True
+
+    def clear_chat(self) -> None:
+        self.cleared = True
+
+
+class MockAgent:
+    def __init__(self) -> None:
+        self.permission_mode = PermissionMode.DEFAULT
+
+    def set_permission_mode(self, mode: PermissionMode) -> None:
+        self.permission_mode = mode
+
+
+def make_context(
+    args: str = "",
+    ui: MockUI | None = None,
+    agent=None,
+) -> CommandContext:
+    return CommandContext(
+        args=args,
+        agent=agent,
+        conversation=None,
+        session=None,
+        session_manager=None,
+        memory_manager=None,
+        ui=ui or MockUI(),
+        config={},
+    )
+
+
+def test_parse_command_variants() -> None:
+    assert parse_command("/help") == ("help", "", True)
+    assert parse_command("/HELP topic") == ("help", "topic", True)
+    assert parse_command("/") == ("", "", True)
+    assert parse_command("hello") == ("", "", False)
+    assert parse_command("   ") == ("", "", False)
+
+
+def test_registry_register_find_and_conflicts() -> None:
+    registry = CommandRegistry()
+    command = _make_command("help", aliases=["h"])
+    registry.register_sync(command)
+
+    assert registry.find("help") is command
+    assert registry.find("h") is command
+    with pytest.raises(ValueError, match="conflicts"):
+        registry.register_sync(_make_command("h"))
+
+
+def test_list_commands_excludes_hidden() -> None:
+    registry = CommandRegistry()
+    registry.register_sync(_make_command("visible"))
+    registry.register_sync(_make_command("hidden", hidden=True))
+
+    assert [command.name for command in registry.list_commands()] == ["visible"]
+
+
+def test_complete_matches_names_and_aliases() -> None:
+    registry = CommandRegistry()
+    registry.register_sync(_make_command("help", aliases=["h"]))
+    registry.register_sync(_make_command("status", aliases=["s"]))
+    registry.register_sync(_make_command("session"))
+    registry.register_sync(_make_command("secret", hidden=True))
+
+    values = [value for _, value in complete(registry, "/s")]
+
+    assert "/status" in values
+    assert "/session" in values
+    assert "/secret" not in values
+
+
+def test_register_all_commands() -> None:
+    registry = CommandRegistry()
+    register_all_commands(registry)
+    names = {command.name for command in registry.list_commands()}
+
+    assert {"help", "clear", "status", "permission"}.issubset(names)
+
+
+def test_help_handler_lists_commands() -> None:
+    registry = CommandRegistry()
+    register_all_commands(registry)
+    ui = MockUI()
+    ctx = make_context(ui=ui)
+    ctx.config = {"registry": registry}
+
+    asyncio.run(handle_help(ctx))
+
+    assert "Available commands" in ui.messages[0]
+    assert "/help" in ui.messages[0]
+
+
+def test_help_handler_shows_single_command() -> None:
+    registry = CommandRegistry()
+    register_all_commands(registry)
+    ui = MockUI()
+    ctx = make_context(args="permission", ui=ui)
+    ctx.config = {"registry": registry}
+
+    asyncio.run(handle_help(ctx))
+
+    assert "/permission" in ui.messages[0]
+    assert "Usage:" in ui.messages[0]
+
+
+def test_status_handler_uses_token_counts() -> None:
+    ui = MockUI()
+    agent = MockAgent()
+    ctx = make_context(ui=ui, agent=agent)
+
+    asyncio.run(handle_status(ctx))
+
+    assert "Input tokens: 100" in ui.messages[0]
+    assert "Output tokens: 25" in ui.messages[0]
+
+
+def test_permission_handler_sets_mode() -> None:
+    ui = MockUI()
+    agent = MockAgent()
+    ctx = make_context(args="plan", ui=ui, agent=agent)
+
+    asyncio.run(handle_permission(ctx))
+
+    assert agent.permission_mode == PermissionMode.PLAN
+    assert ui.plan_mode is True
+    assert ui.refreshed is True
+    assert "plan" in ui.messages[0]
+
+
+def test_permission_handler_reports_invalid_mode() -> None:
+    ui = MockUI()
+    agent = MockAgent()
+    ctx = make_context(args="bad", ui=ui, agent=agent)
+
+    asyncio.run(handle_permission(ctx))
+
+    assert "Unknown permission mode" in ui.messages[0]
