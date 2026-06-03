@@ -22,6 +22,7 @@ from mini_code.agent import (
 from mini_code.client import LLMClient
 from mini_code.conversation import ConversationManager
 from mini_code.events import StreamEnd, StreamEvent, TextDelta, ToolCallComplete
+from mini_code.memory import SessionManager
 from mini_code.permissions import (
     DangerousCommandDetector,
     PathSandbox,
@@ -303,6 +304,27 @@ def test_run_to_completion_returns_final_turn_text(tmp_path: Path) -> None:
     result = asyncio.run(agent.run_to_completion("Read README"))
 
     assert result == "Final answer."
+
+
+def test_agent_persists_messages_to_session(tmp_path: Path) -> None:
+    client = MockLLMClient(
+        [[TextDelta("Hello."), StreamEnd("end_turn", input_tokens=1, output_tokens=1)]]
+    )
+    manager = SessionManager(str(tmp_path))
+    session = manager.create()
+    agent = Agent(client, create_default_registry(), "anthropic", work_dir=str(tmp_path))
+    agent.session = session
+    conv = ConversationManager()
+    conv.add_user_message("Hi")
+
+    collect_events(agent, conv)
+    session_id = session.session_id
+    session.close()
+
+    resumed = manager.resume(session_id)
+    assert resumed is not None
+    assert resumed.conversation.history[-1].content == "Hello."
+    resumed.session.close()
 
 
 def test_partition_tool_calls_groups_concurrent_reads() -> None:

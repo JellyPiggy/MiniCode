@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 from unittest.mock import AsyncMock
 
 import pytest
@@ -14,6 +15,8 @@ from mini_code.commands.registry import (
 )
 from mini_code.commands.handlers import register_all_commands
 from mini_code.commands.handlers.basic import handle_help, handle_permission, handle_status
+from mini_code.commands.handlers.basic import handle_memory, handle_session
+from mini_code.memory import MemoryManager, SessionManager
 from mini_code.permissions import PermissionMode
 
 
@@ -192,3 +195,42 @@ def test_permission_handler_reports_invalid_mode() -> None:
     asyncio.run(handle_permission(ctx))
 
     assert "Unknown permission mode" in ui.messages[0]
+
+
+def test_session_handler_lists_sessions(tmp_path) -> None:
+    manager = SessionManager(str(tmp_path))
+    session = manager.create()
+    session.close()
+    ui = MockUI()
+    ctx = make_context(ui=ui)
+    ctx.session_manager = manager
+
+    asyncio.run(handle_session(ctx))
+
+    assert "Sessions:" in ui.messages[0]
+    assert session.session_id in ui.messages[0]
+
+
+def test_memory_handler_add_show_clear(tmp_path, monkeypatch) -> None:
+    home = tmp_path / "home"
+    project = tmp_path / "project"
+    home.mkdir()
+    project.mkdir()
+    monkeypatch.setattr(Path, "home", lambda: home)
+    manager = MemoryManager(str(project))
+    ui = MockUI()
+    ctx = make_context(args="add remember this", ui=ui)
+    ctx.memory_manager = manager
+
+    asyncio.run(handle_memory(ctx))
+    assert "Memory saved" in ui.messages[0]
+
+    ui.messages.clear()
+    ctx.args = "show"
+    asyncio.run(handle_memory(ctx))
+    assert "remember this" in ui.messages[0]
+
+    ui.messages.clear()
+    ctx.args = "clear"
+    asyncio.run(handle_memory(ctx))
+    assert "Memory cleared" in ui.messages[0]

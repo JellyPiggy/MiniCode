@@ -227,6 +227,7 @@ class Agent:
         self.active_skills: dict[str, str] = {}
         self._skill_catalog = ""
         self._agent_catalog = ""
+        self.session: Any = None
 
     @property
     def plan_mode(self) -> bool:
@@ -295,6 +296,7 @@ class Agent:
                     response.text,
                     thinking_blocks=thinking_blocks,
                 )
+                self._persist_latest(conversation)
                 yield LoopComplete(total_turns=iteration)
                 return
 
@@ -311,6 +313,7 @@ class Agent:
                 tool_uses=tool_uses,
                 thinking_blocks=thinking_blocks,
             )
+            self._persist_latest(conversation)
             conversation.record_usage_anchor(
                 response.input_tokens,
                 response.output_tokens,
@@ -383,6 +386,7 @@ class Agent:
                 )
 
             conversation.add_tool_results_message(tool_results)
+            self._persist_latest(conversation)
 
             if consecutive_unknown >= 3:
                 yield ErrorEvent(
@@ -585,6 +589,11 @@ class Agent:
         if len(output) <= MAX_OUTPUT_CHARS:
             return output
         return output[:MAX_OUTPUT_CHARS] + "\n... (output truncated)"
+
+    def _persist_latest(self, conversation: ConversationManager) -> None:
+        if self.session is None or not conversation.history:
+            return
+        self.session.append(conversation.history[-1])
 
 
 class InteractiveAgent(Agent):

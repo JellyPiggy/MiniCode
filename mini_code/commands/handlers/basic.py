@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from mini_code.commands.registry import Command, CommandContext, CommandType
+from mini_code.memory import MemoryManager, SessionManager
 from mini_code.permissions import PermissionMode
 
 
@@ -76,6 +77,50 @@ async def _placeholder(ctx: CommandContext) -> None:
     )
 
 
+async def handle_session(ctx: CommandContext) -> None:
+    manager = ctx.session_manager
+    if manager is None:
+        manager = SessionManager(".")
+
+    parts = ctx.args.split()
+    action = parts[0] if parts else "list"
+    if action == "list":
+        metas = manager.list()
+        if not metas:
+            ctx.ui.add_system_message("No sessions yet.")
+            return
+        lines = ["Sessions:"]
+        for meta in metas[:10]:
+            title = meta.title or "(untitled)"
+            lines.append(f"  {meta.id}  {title}")
+        ctx.ui.add_system_message("\n".join(lines))
+    elif action == "delete" and len(parts) > 1:
+        ctx.ui.add_system_message("Session deleted." if manager.delete(parts[1]) else "Session not found.")
+    else:
+        ctx.ui.add_system_message("Usage: /session [list|delete <id>]")
+
+
+async def handle_memory(ctx: CommandContext) -> None:
+    manager = ctx.memory_manager
+    if manager is None:
+        manager = MemoryManager(".")
+
+    parts = ctx.args.split(None, 1)
+    action = parts[0] if parts else "show"
+    rest = parts[1] if len(parts) > 1 else ""
+
+    if action in ("show", "list"):
+        ctx.ui.add_system_message(manager.get_display_text())
+    elif action == "clear":
+        manager.clear()
+        ctx.ui.add_system_message("Memory cleared.")
+    elif action == "add" and rest:
+        manager.remember(rest)
+        ctx.ui.add_system_message("Memory saved.")
+    else:
+        ctx.ui.add_system_message("Usage: /memory [show|add <text>|clear]")
+
+
 HELP_COMMAND = Command(
     name="help",
     aliases=["h", "?"],
@@ -124,17 +169,17 @@ COMPACT_COMMAND = Command(
 SESSION_COMMAND = Command(
     name="session",
     description="Manage sessions",
-    usage="/session",
+    usage="/session [list|delete <id>]",
     type=CommandType.LOCAL,
-    handler=_placeholder,
+    handler=handle_session,
 )
 
 MEMORY_COMMAND = Command(
     name="memory",
     description="Manage memory",
-    usage="/memory",
+    usage="/memory [show|add <text>|clear]",
     type=CommandType.LOCAL,
-    handler=_placeholder,
+    handler=handle_memory,
 )
 
 MCP_COMMAND = Command(

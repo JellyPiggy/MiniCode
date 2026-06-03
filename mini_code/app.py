@@ -35,6 +35,7 @@ from mini_code.config import ProviderConfig
 from mini_code.conversation import ConversationManager
 from mini_code.filehistory import FileHistory
 from mini_code.instructions import load_instructions
+from mini_code.memory import MemoryManager, Session, SessionManager
 from mini_code.permission_dialog import InlinePermissionWidget
 from mini_code.permissions import (
     DangerousCommandDetector,
@@ -192,6 +193,9 @@ class MiniCodeApp(App):
         self._running_task: asyncio.Task | None = None
         self.command_registry = CommandRegistry()
         register_all_commands(self.command_registry)
+        self.session_manager = SessionManager(self.work_dir)
+        self.session: Session | None = None
+        self.memory_manager = MemoryManager(self.work_dir)
 
     def compose(self) -> ComposeResult:
         yield Static("Mini Code", id="title-bar")
@@ -209,6 +213,7 @@ class MiniCodeApp(App):
         self.query_one("#mode-label", Static).update(f"mode: {self.permission_mode.value}")
         provider = self.providers[0]
         self.query_one("#model-label", Static).update(provider.model)
+        self.session = self.session_manager.create()
         await self._initialize_agent(provider)
         self._append_system("Ready.")
 
@@ -239,6 +244,7 @@ class MiniCodeApp(App):
             context_window=provider.get_context_window(),
             instructions_content=load_instructions(self.work_dir),
         )
+        self.agent.session = self.session
 
     def _chat(self) -> VerticalScroll:
         return self.query_one("#chat-area", VerticalScroll)
@@ -321,8 +327,8 @@ class MiniCodeApp(App):
             agent=self.agent,
             conversation=self.conversation,
             session=None,
-            session_manager=None,
-            memory_manager=None,
+            session_manager=self.session_manager,
+            memory_manager=self.memory_manager,
             ui=self,
             config={"registry": self.command_registry, "command_name": name},
         )
