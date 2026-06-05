@@ -77,6 +77,18 @@ async def _placeholder(ctx: CommandContext) -> None:
     )
 
 
+async def handle_compact(ctx: CommandContext) -> None:
+    if ctx.agent is None or ctx.conversation is None:
+        ctx.ui.add_system_message("No active conversation to compact.")
+        return
+    result = await ctx.agent.manual_compact(ctx.conversation)
+    before_tokens = getattr(result, "before_tokens", None)
+    if before_tokens is not None:
+        ctx.ui.add_system_message(f"Context compacted from {before_tokens} tokens.")
+    else:
+        ctx.ui.add_system_message(getattr(result, "message", str(result)))
+
+
 async def handle_session(ctx: CommandContext) -> None:
     manager = ctx.session_manager
     if manager is None:
@@ -163,7 +175,7 @@ COMPACT_COMMAND = Command(
     description="Compact conversation context",
     usage="/compact",
     type=CommandType.LOCAL,
-    handler=_placeholder,
+    handler=handle_compact,
 )
 
 SESSION_COMMAND = Command(

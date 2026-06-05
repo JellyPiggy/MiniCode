@@ -15,7 +15,8 @@ from mini_code.commands.registry import (
 )
 from mini_code.commands.handlers import register_all_commands
 from mini_code.commands.handlers.basic import handle_help, handle_permission, handle_status
-from mini_code.commands.handlers.basic import handle_memory, handle_session
+from mini_code.commands.handlers.basic import handle_compact, handle_memory, handle_session
+from mini_code.conversation import ConversationManager
 from mini_code.memory import MemoryManager, SessionManager
 from mini_code.permissions import PermissionMode
 
@@ -234,3 +235,17 @@ def test_memory_handler_add_show_clear(tmp_path, monkeypatch) -> None:
     ctx.args = "clear"
     asyncio.run(handle_memory(ctx))
     assert "Memory cleared" in ui.messages[0]
+
+
+def test_compact_handler_reports_result() -> None:
+    class FakeAgent:
+        async def manual_compact(self, conversation):
+            return type("Compact", (), {"before_tokens": 123})()
+
+    ui = MockUI()
+    ctx = make_context(ui=ui, agent=FakeAgent())
+    ctx.conversation = ConversationManager()
+
+    asyncio.run(handle_compact(ctx))
+
+    assert "123" in ui.messages[0]

@@ -9,6 +9,13 @@ from typing import Any, AsyncIterator, Callable
 from pydantic import ValidationError
 
 from mini_code.client import LLMClient
+from mini_code.context import (
+    CompactEvent,
+    apply_tool_result_budget,
+    auto_compact,
+    create_replacement_state,
+    ensure_session_dir,
+)
 from mini_code.conversation import (
     ConversationManager,
     ThinkingBlock as ConversationThinkingBlock,
@@ -228,6 +235,8 @@ class Agent:
         self._skill_catalog = ""
         self._agent_catalog = ""
         self.session: Any = None
+        self.session_dir = ensure_session_dir(work_dir)
+        self.replacement_state = create_replacement_state()
 
     @property
     def plan_mode(self) -> bool:
@@ -269,9 +278,26 @@ class Agent:
             )
             tools = self.registry.get_all_schemas(self.protocol)
             collector = StreamCollector()
+            compact_result = await auto_compact(
+                conversation,
+                self.client,
+                self.context_window,
+                self.session_dir,
+                protocol=self.protocol,
+            )
+            if isinstance(compact_result, str):
+                yield ErrorEvent(compact_result)
+            elif isinstance(compact_result, CompactEvent):
+                yield ErrorEvent(f"Context compacted from {compact_result.before_tokens} tokens")
+
+            api_conversation, _records = apply_tool_result_budget(
+                conversation,
+                self.session_dir,
+                self.replacement_state,
+            )
 
             async for event in collector.consume(
-                self.client.stream(conversation, system=system, tools=tools)
+                self.client.stream(api_conversation, system=system, tools=tools)
             ):
                 yield event
 
@@ -594,6 +620,19 @@ class Agent:
         if self.session is None or not conversation.history:
             return
         self.session.append(conversation.history[-1])
+
+    async def manual_compact(self, conversation: ConversationManager) -> CompactEvent | ErrorEvent:
+        result = await auto_compact(
+            conversation,
+            self.client,
+            self.context_window,
+            self.session_dir,
+            protocol=self.protocol,
+            manual=True,
+        )
+        if isinstance(result, CompactEvent):
+            return result
+        return ErrorEvent(result or "Compaction skipped: not enough history to summarize")
 
 
 class InteractiveAgent(Agent):
