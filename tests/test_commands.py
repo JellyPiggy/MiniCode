@@ -14,7 +14,7 @@ from mini_code.commands.registry import (
     CommandType,
 )
 from mini_code.commands.handlers import register_all_commands
-from mini_code.commands.handlers.basic import handle_help, handle_permission, handle_status
+from mini_code.commands.handlers.basic import handle_help, handle_mcp, handle_permission, handle_status
 from mini_code.commands.handlers.basic import handle_compact, handle_memory, handle_session
 from mini_code.conversation import ConversationManager
 from mini_code.memory import MemoryManager, SessionManager
@@ -249,3 +249,16 @@ def test_compact_handler_reports_result() -> None:
     asyncio.run(handle_compact(ctx))
 
     assert "123" in ui.messages[0]
+
+
+def test_mcp_handler_reports_configured_servers() -> None:
+    ui = MockUI()
+    ctx = make_context(ui=ui)
+    ctx.config = {
+        "mcp_servers": [type("Server", (), {"name": "docs"})()],
+        "mcp_manager": type("Manager", (), {"_clients": {}})(),
+    }
+
+    asyncio.run(handle_mcp(ctx))
+
+    assert "docs: configured" in ui.messages[0]

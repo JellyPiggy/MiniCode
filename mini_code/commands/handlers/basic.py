@@ -77,6 +77,29 @@ async def _placeholder(ctx: CommandContext) -> None:
     )
 
 
+async def handle_mcp(ctx: CommandContext) -> None:
+    manager = ctx.config.get("mcp_manager") if isinstance(ctx.config, dict) else None
+    configured = []
+    if isinstance(ctx.config, dict):
+        configured = list(ctx.config.get("mcp_servers", []) or [])
+
+    names = [getattr(server, "name", str(server)) for server in configured]
+    clients = getattr(manager, "_clients", {}) if manager is not None else {}
+    if not names and clients:
+        names = list(clients.keys())
+
+    if not names:
+        ctx.ui.add_system_message("No MCP servers configured.")
+        return
+
+    lines = ["MCP servers:"]
+    for name in names:
+        client = clients.get(name) if isinstance(clients, dict) else None
+        status = "connected" if getattr(client, "is_alive", False) else "configured"
+        lines.append(f"  {name}: {status}")
+    ctx.ui.add_system_message("\n".join(lines))
+
+
 async def handle_compact(ctx: CommandContext) -> None:
     if ctx.agent is None or ctx.conversation is None:
         ctx.ui.add_system_message("No active conversation to compact.")
@@ -199,5 +222,5 @@ MCP_COMMAND = Command(
     description="Show MCP server status",
     usage="/mcp",
     type=CommandType.LOCAL,
-    handler=_placeholder,
+    handler=handle_mcp,
 )

@@ -63,6 +63,7 @@ def main() -> None:
     app = MiniCodeApp(
         providers=config.providers,
         permission_mode=mode,
+        mcp_servers=config.mcp_servers,
     )
     app.run()
 
@@ -79,6 +80,7 @@ async def _run_prompt(config, permission_mode: PermissionMode, prompt: str) -> N
         RuleEngine,
     )
     from mini_code.tools import create_default_registry
+    from mini_code.mcp import MCPManager
 
     provider = config.providers[0]
     await resolve_context_window(provider)
@@ -97,17 +99,26 @@ async def _run_prompt(config, permission_mode: PermissionMode, prompt: str) -> N
         mode=permission_mode,
     )
 
-    agent = Agent(
-        client=client,
-        registry=create_default_registry(),
-        protocol=provider.protocol,
-        work_dir=work_dir,
-        permission_checker=checker,
-        context_window=provider.get_context_window(),
-        instructions_content=load_instructions(work_dir),
-    )
-    result = await agent.run_to_completion(prompt, ConversationManager())
-    print(result, flush=True)
+    registry = create_default_registry()
+    mcp_manager = MCPManager()
+    mcp_manager.load_configs(config.mcp_servers)
+    for error in await mcp_manager.register_all_tools(registry):
+        print(f"Warning: {error}", file=sys.stderr)
+
+    try:
+        agent = Agent(
+            client=client,
+            registry=registry,
+            protocol=provider.protocol,
+            work_dir=work_dir,
+            permission_checker=checker,
+            context_window=provider.get_context_window(),
+            instructions_content=load_instructions(work_dir),
+        )
+        result = await agent.run_to_completion(prompt, ConversationManager())
+        print(result, flush=True)
+    finally:
+        await mcp_manager.shutdown()
 
 
 if __name__ == "__main__":

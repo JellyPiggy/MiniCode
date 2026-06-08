@@ -117,6 +117,12 @@ def validate_permission_mode(mode: str) -> str:
 def validate_mcp_servers(raw_mcp: list | None) -> list[dict]:
     if raw_mcp is None:
         return []
+    if isinstance(raw_mcp, dict):
+        raw_mcp = [
+            {"name": name, **(entry or {})}
+            for name, entry in raw_mcp.items()
+            if isinstance(entry, dict)
+        ]
     if not isinstance(raw_mcp, list):
         raise ConfigError("'mcp_servers' must be a list of server configs")
 

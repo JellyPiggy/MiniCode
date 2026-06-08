@@ -31,11 +31,12 @@ from mini_code.cache import FileCache
 from mini_code.client import create_client, resolve_context_window
 from mini_code.commands import CommandContext, CommandRegistry, parse_command
 from mini_code.commands.handlers import register_all_commands
-from mini_code.config import ProviderConfig
+from mini_code.config import MCPServerConfig, ProviderConfig
 from mini_code.conversation import ConversationManager
 from mini_code.filehistory import FileHistory
 from mini_code.instructions import load_instructions
 from mini_code.memory import MemoryManager, Session, SessionManager
+from mini_code.mcp import MCPManager
 from mini_code.permission_dialog import InlinePermissionWidget
 from mini_code.permissions import (
     DangerousCommandDetector,
@@ -180,11 +181,13 @@ class MiniCodeApp(App):
         self,
         providers: list[ProviderConfig],
         permission_mode: PermissionMode = PermissionMode.DEFAULT,
+        mcp_servers: list[MCPServerConfig] | None = None,
         **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)
         self.providers = providers
         self.permission_mode = permission_mode
+        self.mcp_servers = mcp_servers or []
         self.work_dir = os.getcwd()
         self.conversation = ConversationManager()
         self.agent: Agent | None = None
@@ -196,6 +199,7 @@ class MiniCodeApp(App):
         self.session_manager = SessionManager(self.work_dir)
         self.session: Session | None = None
         self.memory_manager = MemoryManager(self.work_dir)
+        self.mcp_manager = MCPManager()
 
     def compose(self) -> ComposeResult:
         yield Static("Mini Code", id="title-bar")
@@ -235,6 +239,9 @@ class MiniCodeApp(App):
             file_cache=FileCache(),
             file_history=FileHistory(self.work_dir, "interactive"),
         )
+        self.mcp_manager.load_configs(self.mcp_servers)
+        for error in await self.mcp_manager.register_all_tools(registry):
+            self._append_system(error)
         self.agent = Agent(
             client=client,
             registry=registry,
@@ -330,9 +337,17 @@ class MiniCodeApp(App):
             session_manager=self.session_manager,
             memory_manager=self.memory_manager,
             ui=self,
-            config={"registry": self.command_registry, "command_name": name},
+            config={
+                "registry": self.command_registry,
+                "command_name": name,
+                "mcp_manager": self.mcp_manager,
+                "mcp_servers": self.mcp_servers,
+            },
         )
         await command.handler(ctx)
+
+    async def on_unmount(self) -> None:
+        await self.mcp_manager.shutdown()
 
     def add_system_message(self, text: str) -> None:
         self._append_system(text)
