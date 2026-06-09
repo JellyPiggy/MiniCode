@@ -8,6 +8,7 @@ from mini_code.commands.handlers.basic import (
     MCP_COMMAND,
     PERMISSION_COMMAND,
     SESSION_COMMAND,
+    SKILL_COMMAND,
     STATUS_COMMAND,
 )
 from mini_code.commands.registry import CommandRegistry
@@ -20,6 +21,7 @@ ALL_COMMANDS = [
     COMPACT_COMMAND,
     SESSION_COMMAND,
     MEMORY_COMMAND,
+    SKILL_COMMAND,
     MCP_COMMAND,
 ]
 

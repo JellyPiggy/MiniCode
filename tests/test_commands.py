@@ -15,7 +15,7 @@ from mini_code.commands.registry import (
 )
 from mini_code.commands.handlers import register_all_commands
 from mini_code.commands.handlers.basic import handle_help, handle_mcp, handle_permission, handle_status
-from mini_code.commands.handlers.basic import handle_compact, handle_memory, handle_session
+from mini_code.commands.handlers.basic import handle_compact, handle_memory, handle_session, handle_skill
 from mini_code.conversation import ConversationManager
 from mini_code.memory import MemoryManager, SessionManager
 from mini_code.permissions import PermissionMode
@@ -67,9 +67,20 @@ class MockUI:
 class MockAgent:
     def __init__(self) -> None:
         self.permission_mode = PermissionMode.DEFAULT
+        self.active_skills: dict[str, str] = {}
+        self.skill_catalog = ""
 
     def set_permission_mode(self, mode: PermissionMode) -> None:
         self.permission_mode = mode
+
+    def activate_skill(self, name: str, prompt_body: str) -> None:
+        self.active_skills[name] = prompt_body
+
+    def clear_active_skills(self) -> None:
+        self.active_skills.clear()
+
+    def set_skill_catalog(self, catalog: str) -> None:
+        self.skill_catalog = catalog
 
 
 def make_context(
@@ -262,3 +273,23 @@ def test_mcp_handler_reports_configured_servers() -> None:
     asyncio.run(handle_mcp(ctx))
 
     assert "docs: configured" in ui.messages[0]
+
+
+def test_skill_handler_loads_skill(tmp_path: Path) -> None:
+    skill_dir = tmp_path / ".mini_code" / "skills" / "docs"
+    skill_dir.mkdir(parents=True)
+    (skill_dir / "SKILL.md").write_text(
+        "---\nname: docs\ndescription: Write docs\n---\nDocument changes.",
+        encoding="utf-8",
+    )
+    from mini_code.skills import SkillLoader
+
+    agent = MockAgent()
+    ui = MockUI()
+    ctx = make_context(args="load docs", ui=ui, agent=agent)
+    ctx.config = {"skill_loader": SkillLoader(str(tmp_path))}
+
+    asyncio.run(handle_skill(ctx))
+
+    assert "Loaded skill: docs" in ui.messages[0]
+    assert "Document changes" in agent.active_skills["docs"]

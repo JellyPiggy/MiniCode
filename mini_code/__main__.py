@@ -79,6 +79,7 @@ async def _run_prompt(config, permission_mode: PermissionMode, prompt: str) -> N
         PermissionChecker,
         RuleEngine,
     )
+    from mini_code.skills import SkillLoader
     from mini_code.tools import create_default_registry
     from mini_code.mcp import MCPManager
 
@@ -100,6 +101,7 @@ async def _run_prompt(config, permission_mode: PermissionMode, prompt: str) -> N
     )
 
     registry = create_default_registry()
+    skill_loader = SkillLoader(work_dir)
     mcp_manager = MCPManager()
     mcp_manager.load_configs(config.mcp_servers)
     for error in await mcp_manager.register_all_tools(registry):
@@ -115,6 +117,7 @@ async def _run_prompt(config, permission_mode: PermissionMode, prompt: str) -> N
             context_window=provider.get_context_window(),
             instructions_content=load_instructions(work_dir),
         )
+        agent.set_skill_catalog(skill_loader.catalog_text())
         result = await agent.run_to_completion(prompt, ConversationManager())
         print(result, flush=True)
     finally:

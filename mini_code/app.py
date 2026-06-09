@@ -45,6 +45,7 @@ from mini_code.permissions import (
     PermissionMode,
     RuleEngine,
 )
+from mini_code.skills import SkillLoader
 from mini_code.tools import create_default_registry
 
 MAX_AT_REF_BYTES = 10_240
@@ -200,6 +201,7 @@ class MiniCodeApp(App):
         self.session: Session | None = None
         self.memory_manager = MemoryManager(self.work_dir)
         self.mcp_manager = MCPManager()
+        self.skill_loader = SkillLoader(self.work_dir)
 
     def compose(self) -> ComposeResult:
         yield Static("Mini Code", id="title-bar")
@@ -252,6 +254,7 @@ class MiniCodeApp(App):
             instructions_content=load_instructions(self.work_dir),
         )
         self.agent.session = self.session
+        self.agent.set_skill_catalog(self.skill_loader.catalog_text())
 
     def _chat(self) -> VerticalScroll:
         return self.query_one("#chat-area", VerticalScroll)
@@ -342,6 +345,7 @@ class MiniCodeApp(App):
                 "command_name": name,
                 "mcp_manager": self.mcp_manager,
                 "mcp_servers": self.mcp_servers,
+                "skill_loader": self.skill_loader,
             },
         )
         await command.handler(ctx)

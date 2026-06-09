@@ -3,6 +3,7 @@ from __future__ import annotations
 from mini_code.commands.registry import Command, CommandContext, CommandType
 from mini_code.memory import MemoryManager, SessionManager
 from mini_code.permissions import PermissionMode
+from mini_code.skills import SkillExecutor, SkillLoader
 
 
 def _format_aliases(command: Command) -> str:
@@ -98,6 +99,50 @@ async def handle_mcp(ctx: CommandContext) -> None:
         status = "connected" if getattr(client, "is_alive", False) else "configured"
         lines.append(f"  {name}: {status}")
     ctx.ui.add_system_message("\n".join(lines))
+
+
+async def handle_skill(ctx: CommandContext) -> None:
+    loader = None
+    if isinstance(ctx.config, dict):
+        loader = ctx.config.get("skill_loader")
+    if loader is None:
+        loader = SkillLoader(".")
+
+    parts = ctx.args.split(None, 1)
+    action = parts[0] if parts else "list"
+    rest = parts[1].strip() if len(parts) > 1 else ""
+
+    if action in ("list", "ls"):
+        skills = loader.discover()
+        if not skills:
+            ctx.ui.add_system_message("No skills found.")
+            return
+        ctx.ui.add_system_message("Skills:\n" + "\n".join(skill.summary_line() for skill in skills))
+        return
+
+    if action in ("load", "use") and rest:
+        if ctx.agent is None:
+            ctx.ui.add_system_message("No agent is active.")
+            return
+        skill = loader.load(rest)
+        if skill is None:
+            ctx.ui.add_system_message(f"Skill not found: {rest}")
+            return
+        SkillExecutor(ctx.agent).activate(skill)
+        if hasattr(ctx.agent, "set_skill_catalog"):
+            ctx.agent.set_skill_catalog(loader.catalog_text())
+        ctx.ui.add_system_message(f"Loaded skill: {skill.name}")
+        return
+
+    if action == "clear":
+        if ctx.agent is None:
+            ctx.ui.add_system_message("No agent is active.")
+            return
+        SkillExecutor(ctx.agent).clear()
+        ctx.ui.add_system_message("Skills cleared.")
+        return
+
+    ctx.ui.add_system_message("Usage: /skill [list|load <name>|clear]")
 
 
 async def handle_compact(ctx: CommandContext) -> None:
@@ -215,6 +260,15 @@ MEMORY_COMMAND = Command(
     usage="/memory [show|add <text>|clear]",
     type=CommandType.LOCAL,
     handler=handle_memory,
+)
+
+SKILL_COMMAND = Command(
+    name="skill",
+    aliases=["skills"],
+    description="List or load skills",
+    usage="/skill [list|load <name>|clear]",
+    type=CommandType.LOCAL,
+    handler=handle_skill,
 )
 
 MCP_COMMAND = Command(
