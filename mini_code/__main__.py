@@ -70,6 +70,7 @@ def main() -> None:
 
 async def _run_prompt(config, permission_mode: PermissionMode, prompt: str) -> None:
     from mini_code.agent import Agent
+    from mini_code.agents import AgentLoader
     from mini_code.client import create_client, resolve_context_window
     from mini_code.conversation import ConversationManager
     from mini_code.instructions import load_instructions
@@ -80,7 +81,9 @@ async def _run_prompt(config, permission_mode: PermissionMode, prompt: str) -> N
         RuleEngine,
     )
     from mini_code.skills import SkillLoader
+    from mini_code.tasks import TaskManager
     from mini_code.tools import create_default_registry
+    from mini_code.trace import TraceManager
     from mini_code.mcp import MCPManager
 
     provider = config.providers[0]
@@ -100,8 +103,15 @@ async def _run_prompt(config, permission_mode: PermissionMode, prompt: str) -> N
         mode=permission_mode,
     )
 
-    registry = create_default_registry()
     skill_loader = SkillLoader(work_dir)
+    agent_loader = AgentLoader(work_dir)
+    trace_manager = TraceManager(work_dir)
+    task_manager = TaskManager(trace_manager)
+    registry = create_default_registry(
+        agent_loader=agent_loader,
+        task_manager=task_manager,
+        work_dir=work_dir,
+    )
     mcp_manager = MCPManager()
     mcp_manager.load_configs(config.mcp_servers)
     for error in await mcp_manager.register_all_tools(registry):
@@ -118,6 +128,7 @@ async def _run_prompt(config, permission_mode: PermissionMode, prompt: str) -> N
             instructions_content=load_instructions(work_dir),
         )
         agent.set_skill_catalog(skill_loader.catalog_text())
+        agent.set_agent_catalog(agent_loader.catalog_text())
         result = await agent.run_to_completion(prompt, ConversationManager())
         print(result, flush=True)
     finally:

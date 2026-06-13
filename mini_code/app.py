@@ -27,6 +27,7 @@ from mini_code.agent import (
     TurnComplete,
     UsageEvent,
 )
+from mini_code.agents import AgentLoader
 from mini_code.cache import FileCache
 from mini_code.client import create_client, resolve_context_window
 from mini_code.commands import CommandContext, CommandRegistry, parse_command
@@ -46,7 +47,9 @@ from mini_code.permissions import (
     RuleEngine,
 )
 from mini_code.skills import SkillLoader
+from mini_code.tasks import TaskManager
 from mini_code.tools import create_default_registry
+from mini_code.trace import TraceManager
 
 MAX_AT_REF_BYTES = 10_240
 _SKIP_DIRS = {".git", "node_modules", ".venv", "__pycache__", ".mini_code", "build"}
@@ -202,6 +205,9 @@ class MiniCodeApp(App):
         self.memory_manager = MemoryManager(self.work_dir)
         self.mcp_manager = MCPManager()
         self.skill_loader = SkillLoader(self.work_dir)
+        self.agent_loader = AgentLoader(self.work_dir)
+        self.trace_manager = TraceManager(self.work_dir)
+        self.task_manager = TaskManager(self.trace_manager)
 
     def compose(self) -> ComposeResult:
         yield Static("Mini Code", id="title-bar")
@@ -240,6 +246,9 @@ class MiniCodeApp(App):
         registry = create_default_registry(
             file_cache=FileCache(),
             file_history=FileHistory(self.work_dir, "interactive"),
+            agent_loader=self.agent_loader,
+            task_manager=self.task_manager,
+            work_dir=self.work_dir,
         )
         self.mcp_manager.load_configs(self.mcp_servers)
         for error in await self.mcp_manager.register_all_tools(registry):
@@ -255,6 +264,7 @@ class MiniCodeApp(App):
         )
         self.agent.session = self.session
         self.agent.set_skill_catalog(self.skill_loader.catalog_text())
+        self.agent.set_agent_catalog(self.agent_loader.catalog_text())
 
     def _chat(self) -> VerticalScroll:
         return self.query_one("#chat-area", VerticalScroll)
@@ -346,6 +356,9 @@ class MiniCodeApp(App):
                 "mcp_manager": self.mcp_manager,
                 "mcp_servers": self.mcp_servers,
                 "skill_loader": self.skill_loader,
+                "agent_loader": self.agent_loader,
+                "task_manager": self.task_manager,
+                "trace_manager": self.trace_manager,
             },
         )
         await command.handler(ctx)

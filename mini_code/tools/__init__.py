@@ -122,6 +122,9 @@ def _schema_for_protocol(tool: Tool, protocol: str) -> dict[str, Any]:
 def create_default_registry(
     file_cache: FileCache | None = None,
     file_history: Any = None,
+    agent_loader: Any = None,
+    task_manager: Any = None,
+    work_dir: str = ".",
 ) -> ToolRegistry:
     from mini_code.tools.bash import Bash
     from mini_code.tools.edit_file import EditFile
@@ -129,6 +132,7 @@ def create_default_registry(
     from mini_code.tools.glob import Glob
     from mini_code.tools.grep import Grep
     from mini_code.tools.read_file import ReadFile
+    from mini_code.tools.task import Task
     from mini_code.tools.write_file import WriteFile
 
     file_state_cache = FileStateCache()
@@ -153,4 +157,11 @@ def create_default_registry(
     registry.register(Bash())
     registry.register(Glob())
     registry.register(Grep())
+    registry.register(
+        Task(
+            agent_loader=agent_loader,
+            task_manager=task_manager,
+            work_dir=work_dir,
+        )
+    )
     return registry

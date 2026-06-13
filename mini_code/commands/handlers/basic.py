@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from mini_code.commands.registry import Command, CommandContext, CommandType
+from mini_code.agents import AgentLoader
 from mini_code.memory import MemoryManager, SessionManager
 from mini_code.permissions import PermissionMode
 from mini_code.skills import SkillExecutor, SkillLoader
@@ -145,6 +146,52 @@ async def handle_skill(ctx: CommandContext) -> None:
     ctx.ui.add_system_message("Usage: /skill [list|load <name>|clear]")
 
 
+async def handle_agents(ctx: CommandContext) -> None:
+    loader = None
+    if isinstance(ctx.config, dict):
+        loader = ctx.config.get("agent_loader")
+    if loader is None:
+        loader = AgentLoader(".")
+    agents = loader.discover()
+    if not agents:
+        ctx.ui.add_system_message("No subagents found.")
+        return
+    ctx.ui.add_system_message(
+        "Subagents:\n" + "\n".join(agent.summary_line() for agent in agents)
+    )
+
+
+async def handle_tasks(ctx: CommandContext) -> None:
+    manager = ctx.config.get("task_manager") if isinstance(ctx.config, dict) else None
+    if manager is None:
+        ctx.ui.add_system_message("No task manager is active.")
+        return
+    tasks = manager.list()
+    if not tasks:
+        ctx.ui.add_system_message("No tasks yet.")
+        return
+    lines = ["Tasks:"]
+    for task in tasks[-10:]:
+        lines.append(f"  {task.id}  {task.status.value}  {task.agent_name}")
+    ctx.ui.add_system_message("\n".join(lines))
+
+
+async def handle_trace(ctx: CommandContext) -> None:
+    manager = ctx.config.get("trace_manager") if isinstance(ctx.config, dict) else None
+    if manager is None:
+        ctx.ui.add_system_message("No trace manager is active.")
+        return
+    events = manager.read_recent(10)
+    if not events:
+        ctx.ui.add_system_message("No trace events yet.")
+        return
+    lines = ["Trace:"]
+    for event in events:
+        target = f" {event.task_id}" if event.task_id else ""
+        lines.append(f"  {event.kind}{target}: {event.message}")
+    ctx.ui.add_system_message("\n".join(lines))
+
+
 async def handle_compact(ctx: CommandContext) -> None:
     if ctx.agent is None or ctx.conversation is None:
         ctx.ui.add_system_message("No active conversation to compact.")
@@ -269,6 +316,30 @@ SKILL_COMMAND = Command(
     usage="/skill [list|load <name>|clear]",
     type=CommandType.LOCAL,
     handler=handle_skill,
+)
+
+AGENTS_COMMAND = Command(
+    name="agents",
+    description="List available subagents",
+    usage="/agents",
+    type=CommandType.LOCAL,
+    handler=handle_agents,
+)
+
+TASKS_COMMAND = Command(
+    name="tasks",
+    description="Show delegated tasks",
+    usage="/tasks",
+    type=CommandType.LOCAL,
+    handler=handle_tasks,
+)
+
+TRACE_COMMAND = Command(
+    name="trace",
+    description="Show recent task trace events",
+    usage="/trace",
+    type=CommandType.LOCAL,
+    handler=handle_trace,
 )
 
 MCP_COMMAND = Command(

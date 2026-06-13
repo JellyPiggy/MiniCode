@@ -15,7 +15,15 @@ from mini_code.commands.registry import (
 )
 from mini_code.commands.handlers import register_all_commands
 from mini_code.commands.handlers.basic import handle_help, handle_mcp, handle_permission, handle_status
-from mini_code.commands.handlers.basic import handle_compact, handle_memory, handle_session, handle_skill
+from mini_code.commands.handlers.basic import (
+    handle_agents,
+    handle_compact,
+    handle_memory,
+    handle_session,
+    handle_skill,
+    handle_tasks,
+    handle_trace,
+)
 from mini_code.conversation import ConversationManager
 from mini_code.memory import MemoryManager, SessionManager
 from mini_code.permissions import PermissionMode
@@ -293,3 +301,41 @@ def test_skill_handler_loads_skill(tmp_path: Path) -> None:
 
     assert "Loaded skill: docs" in ui.messages[0]
     assert "Document changes" in agent.active_skills["docs"]
+
+
+def test_agents_handler_lists_subagents(tmp_path: Path) -> None:
+    agent_dir = tmp_path / ".mini_code" / "agents" / "docs"
+    agent_dir.mkdir(parents=True)
+    (agent_dir / "AGENT.md").write_text(
+        "---\nname: docs\ndescription: Write docs\n---\nBody",
+        encoding="utf-8",
+    )
+    from mini_code.agents import AgentLoader
+
+    ui = MockUI()
+    ctx = make_context(ui=ui)
+    ctx.config = {"agent_loader": AgentLoader(str(tmp_path))}
+
+    asyncio.run(handle_agents(ctx))
+
+    assert "docs: Write docs" in ui.messages[0]
+
+
+def test_tasks_and_trace_handlers_report_state(tmp_path: Path) -> None:
+    from mini_code.agents import parse_agent_markdown
+    from mini_code.tasks import TaskManager
+    from mini_code.trace import TraceManager
+
+    trace = TraceManager(str(tmp_path))
+    manager = TaskManager(trace)
+    agent = parse_agent_markdown("---\nname: docs\n---\nBody")
+    asyncio.run(manager.run(agent, "do work"))
+    ui = MockUI()
+    ctx = make_context(ui=ui)
+    ctx.config = {"task_manager": manager, "trace_manager": trace}
+
+    asyncio.run(handle_tasks(ctx))
+    asyncio.run(handle_trace(ctx))
+
+    assert "task-0001" in ui.messages[0]
+    assert "task_succeeded" in ui.messages[1]

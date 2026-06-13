@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from mini_code.commands.handlers.basic import (
+    AGENTS_COMMAND,
     CLEAR_COMMAND,
     COMPACT_COMMAND,
     HELP_COMMAND,
@@ -10,6 +11,8 @@ from mini_code.commands.handlers.basic import (
     SESSION_COMMAND,
     SKILL_COMMAND,
     STATUS_COMMAND,
+    TASKS_COMMAND,
+    TRACE_COMMAND,
 )
 from mini_code.commands.registry import CommandRegistry
 
@@ -22,6 +25,9 @@ ALL_COMMANDS = [
     SESSION_COMMAND,
     MEMORY_COMMAND,
     SKILL_COMMAND,
+    AGENTS_COMMAND,
+    TASKS_COMMAND,
+    TRACE_COMMAND,
     MCP_COMMAND,
 ]
 
