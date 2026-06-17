@@ -50,6 +50,7 @@ from mini_code.skills import SkillLoader
 from mini_code.tasks import TaskManager
 from mini_code.tools import create_default_registry
 from mini_code.trace import TraceManager
+from mini_code.worktree import WorktreeManager
 
 MAX_AT_REF_BYTES = 10_240
 _SKIP_DIRS = {".git", "node_modules", ".venv", "__pycache__", ".mini_code", "build"}
@@ -186,12 +187,14 @@ class MiniCodeApp(App):
         providers: list[ProviderConfig],
         permission_mode: PermissionMode = PermissionMode.DEFAULT,
         mcp_servers: list[MCPServerConfig] | None = None,
+        worktree_config: Any = None,
         **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)
         self.providers = providers
         self.permission_mode = permission_mode
         self.mcp_servers = mcp_servers or []
+        self.worktree_config = worktree_config
         self.work_dir = os.getcwd()
         self.conversation = ConversationManager()
         self.agent: Agent | None = None
@@ -208,6 +211,10 @@ class MiniCodeApp(App):
         self.agent_loader = AgentLoader(self.work_dir)
         self.trace_manager = TraceManager(self.work_dir)
         self.task_manager = TaskManager(self.trace_manager)
+        self.worktree_manager = WorktreeManager(
+            self.work_dir,
+            config=self.worktree_config,
+        )
 
     def compose(self) -> ComposeResult:
         yield Static("Mini Code", id="title-bar")
@@ -359,6 +366,7 @@ class MiniCodeApp(App):
                 "agent_loader": self.agent_loader,
                 "task_manager": self.task_manager,
                 "trace_manager": self.trace_manager,
+                "worktree_manager": self.worktree_manager,
             },
         )
         await command.handler(ctx)

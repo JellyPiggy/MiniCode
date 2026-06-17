@@ -13,6 +13,7 @@ from mini_code.commands.handlers.basic import (
     STATUS_COMMAND,
     TASKS_COMMAND,
     TRACE_COMMAND,
+    WORKTREE_COMMAND,
 )
 from mini_code.commands.registry import CommandRegistry
 
@@ -28,6 +29,7 @@ ALL_COMMANDS = [
     AGENTS_COMMAND,
     TASKS_COMMAND,
     TRACE_COMMAND,
+    WORKTREE_COMMAND,
     MCP_COMMAND,
 ]
 

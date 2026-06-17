@@ -23,6 +23,7 @@ from mini_code.commands.handlers.basic import (
     handle_skill,
     handle_tasks,
     handle_trace,
+    handle_worktree,
 )
 from mini_code.conversation import ConversationManager
 from mini_code.memory import MemoryManager, SessionManager
@@ -339,3 +340,26 @@ def test_tasks_and_trace_handlers_report_state(tmp_path: Path) -> None:
 
     assert "task-0001" in ui.messages[0]
     assert "task_succeeded" in ui.messages[1]
+
+
+def test_worktree_handler_lists_records(tmp_path: Path) -> None:
+    from mini_code.worktree.manager import WorktreeRecord
+
+    class FakeWorktreeManager:
+        def list(self):
+            return [
+                WorktreeRecord(
+                    name="fix",
+                    branch="mini-code/fix",
+                    path=str(tmp_path / "fix"),
+                    base_ref="HEAD",
+                )
+            ]
+
+    ui = MockUI()
+    ctx = make_context(ui=ui)
+    ctx.config = {"worktree_manager": FakeWorktreeManager()}
+
+    asyncio.run(handle_worktree(ctx))
+
+    assert "mini-code/fix" in ui.messages[0]

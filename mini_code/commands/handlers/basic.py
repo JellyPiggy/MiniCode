@@ -5,6 +5,7 @@ from mini_code.agents import AgentLoader
 from mini_code.memory import MemoryManager, SessionManager
 from mini_code.permissions import PermissionMode
 from mini_code.skills import SkillExecutor, SkillLoader
+from mini_code.worktree import WorktreeError
 
 
 def _format_aliases(command: Command) -> str:
@@ -192,6 +193,52 @@ async def handle_trace(ctx: CommandContext) -> None:
     ctx.ui.add_system_message("\n".join(lines))
 
 
+async def handle_worktree(ctx: CommandContext) -> None:
+    manager = ctx.config.get("worktree_manager") if isinstance(ctx.config, dict) else None
+    if manager is None:
+        ctx.ui.add_system_message("No worktree manager is active.")
+        return
+
+    parts = ctx.args.split(None, 1)
+    action = parts[0] if parts else "list"
+    rest = parts[1].strip() if len(parts) > 1 else ""
+
+    if action == "list":
+        records = manager.list()
+        if not records:
+            ctx.ui.add_system_message("No Mini Code worktrees yet.")
+            return
+        lines = ["Worktrees:"]
+        for record in records:
+            lines.append(f"  {record.name}  {record.branch}  {record.path}")
+        ctx.ui.add_system_message("\n".join(lines))
+        return
+
+    if action == "current":
+        record = manager.current()
+        if record is None:
+            ctx.ui.add_system_message("Not inside a Mini Code worktree.")
+            return
+        ctx.ui.add_system_message(f"Current worktree: {record.name}\n{record.path}")
+        return
+
+    if action == "create" and rest:
+        try:
+            record = manager.create(rest)
+        except WorktreeError as exc:
+            ctx.ui.add_system_message(f"Worktree error: {exc}")
+            return
+        ctx.ui.add_system_message(f"Created worktree: {record.name}\n{record.path}")
+        return
+
+    if action == "cleanup":
+        removed = manager.cleanup_stale()
+        ctx.ui.add_system_message(f"Removed {len(removed)} stale worktree(s).")
+        return
+
+    ctx.ui.add_system_message("Usage: /worktree [list|current|create <name>|cleanup]")
+
+
 async def handle_compact(ctx: CommandContext) -> None:
     if ctx.agent is None or ctx.conversation is None:
         ctx.ui.add_system_message("No active conversation to compact.")
@@ -340,6 +387,15 @@ TRACE_COMMAND = Command(
     usage="/trace",
     type=CommandType.LOCAL,
     handler=handle_trace,
+)
+
+WORKTREE_COMMAND = Command(
+    name="worktree",
+    aliases=["wt"],
+    description="Manage Mini Code git worktrees",
+    usage="/worktree [list|current|create <name>|cleanup]",
+    type=CommandType.LOCAL,
+    handler=handle_worktree,
 )
 
 MCP_COMMAND = Command(

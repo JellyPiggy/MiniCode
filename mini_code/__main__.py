@@ -64,6 +64,7 @@ def main() -> None:
         providers=config.providers,
         permission_mode=mode,
         mcp_servers=config.mcp_servers,
+        worktree_config=config.worktree,
     )
     app.run()
 
