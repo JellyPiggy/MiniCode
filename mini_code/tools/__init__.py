@@ -124,6 +124,7 @@ def create_default_registry(
     file_history: Any = None,
     agent_loader: Any = None,
     task_manager: Any = None,
+    team_manager: Any = None,
     work_dir: str = ".",
 ) -> ToolRegistry:
     from mini_code.tools.bash import Bash
@@ -133,7 +134,9 @@ def create_default_registry(
     from mini_code.tools.grep import Grep
     from mini_code.tools.read_file import ReadFile
     from mini_code.tools.task import Task
+    from mini_code.tools.team import SendMessage, TeamCreate, TeamDelete
     from mini_code.tools.write_file import WriteFile
+    from mini_code.teams import TeamManager
 
     file_state_cache = FileStateCache()
     registry = ToolRegistry()
@@ -164,4 +167,8 @@ def create_default_registry(
             work_dir=work_dir,
         )
     )
+    team_manager = team_manager or TeamManager()
+    registry.register(TeamCreate(team_manager))
+    registry.register(TeamDelete(team_manager))
+    registry.register(SendMessage(team_manager))
     return registry

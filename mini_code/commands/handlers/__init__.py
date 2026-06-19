@@ -11,6 +11,7 @@ from mini_code.commands.handlers.basic import (
     SESSION_COMMAND,
     SKILL_COMMAND,
     STATUS_COMMAND,
+    TEAM_COMMAND,
     TASKS_COMMAND,
     TRACE_COMMAND,
     WORKTREE_COMMAND,
@@ -30,6 +31,7 @@ ALL_COMMANDS = [
     TASKS_COMMAND,
     TRACE_COMMAND,
     WORKTREE_COMMAND,
+    TEAM_COMMAND,
     MCP_COMMAND,
 ]
 

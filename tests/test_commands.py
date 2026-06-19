@@ -22,6 +22,7 @@ from mini_code.commands.handlers.basic import (
     handle_session,
     handle_skill,
     handle_tasks,
+    handle_team,
     handle_trace,
     handle_worktree,
 )
@@ -363,3 +364,22 @@ def test_worktree_handler_lists_records(tmp_path: Path) -> None:
     asyncio.run(handle_worktree(ctx))
 
     assert "mini-code/fix" in ui.messages[0]
+
+
+def test_team_handler_create_send_and_list_messages() -> None:
+    from mini_code.teams import TeamManager
+
+    manager = TeamManager()
+    ui = MockUI()
+    ctx = make_context(args="create core reviewer,implementer", ui=ui)
+    ctx.config = {"team_manager": manager}
+
+    asyncio.run(handle_team(ctx))
+    ctx.args = "send core/reviewer please check"
+    asyncio.run(handle_team(ctx))
+    ctx.args = "messages core"
+    asyncio.run(handle_team(ctx))
+
+    assert "Created team core" in ui.messages[0]
+    assert "Sent msg-0001" in ui.messages[1]
+    assert "please check" in ui.messages[2]

@@ -83,6 +83,7 @@ async def _run_prompt(config, permission_mode: PermissionMode, prompt: str) -> N
     )
     from mini_code.skills import SkillLoader
     from mini_code.tasks import TaskManager
+    from mini_code.teams import TeamManager
     from mini_code.tools import create_default_registry
     from mini_code.trace import TraceManager
     from mini_code.mcp import MCPManager
@@ -108,9 +109,11 @@ async def _run_prompt(config, permission_mode: PermissionMode, prompt: str) -> N
     agent_loader = AgentLoader(work_dir)
     trace_manager = TraceManager(work_dir)
     task_manager = TaskManager(trace_manager)
+    team_manager = TeamManager()
     registry = create_default_registry(
         agent_loader=agent_loader,
         task_manager=task_manager,
+        team_manager=team_manager,
         work_dir=work_dir,
     )
     mcp_manager = MCPManager()

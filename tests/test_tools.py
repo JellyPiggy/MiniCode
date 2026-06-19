@@ -51,6 +51,9 @@ def test_create_default_registry_contains_basic_file_tools() -> None:
     assert registry.get("ReadFile") is not None
     assert registry.get("WriteFile") is not None
     assert registry.get("EditFile") is not None
+    assert registry.get("Task") is not None
+    assert registry.get("TeamCreate") is not None
+    assert registry.get("SendMessage") is not None
 
 
 def test_read_file_outputs_numbered_lines(tmp_path: Path) -> None:

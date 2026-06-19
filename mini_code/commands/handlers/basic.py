@@ -5,6 +5,7 @@ from mini_code.agents import AgentLoader
 from mini_code.memory import MemoryManager, SessionManager
 from mini_code.permissions import PermissionMode
 from mini_code.skills import SkillExecutor, SkillLoader
+from mini_code.teams import TeamManager, TeamMember
 from mini_code.worktree import WorktreeError
 
 
@@ -239,6 +240,63 @@ async def handle_worktree(ctx: CommandContext) -> None:
     ctx.ui.add_system_message("Usage: /worktree [list|current|create <name>|cleanup]")
 
 
+async def handle_team(ctx: CommandContext) -> None:
+    manager = ctx.config.get("team_manager") if isinstance(ctx.config, dict) else None
+    if manager is None:
+        manager = TeamManager()
+
+    parts = ctx.args.split(None, 2)
+    action = parts[0] if parts else "list"
+
+    if action == "list":
+        teams = manager.list()
+        if not teams:
+            ctx.ui.add_system_message("No teams yet.")
+            return
+        ctx.ui.add_system_message("Teams:\n" + "\n".join(team.summary_line() for team in teams))
+        return
+
+    if action == "create" and len(parts) >= 2:
+        name = parts[1]
+        member_names = [item.strip() for item in (parts[2] if len(parts) > 2 else "").split(",") if item.strip()]
+        members = [TeamMember(member_name) for member_name in member_names]
+        team = manager.create(name, members)
+        ctx.ui.add_system_message(f"Created team {team.name} with {len(team.members)} member(s).")
+        return
+
+    if action == "delete" and len(parts) >= 2:
+        ctx.ui.add_system_message("Team deleted." if manager.delete(parts[1]) else "Team not found.")
+        return
+
+    if action == "send" and len(parts) >= 3:
+        target = parts[1]
+        if "/" not in target:
+            ctx.ui.add_system_message("Usage: /team send <team>/<recipient> <message>")
+            return
+        team_name, recipient = target.split("/", 1)
+        try:
+            message = manager.send_message(team_name, "user", recipient, parts[2])
+        except ValueError as exc:
+            ctx.ui.add_system_message(str(exc))
+            return
+        ctx.ui.add_system_message(f"Sent {message.id}.")
+        return
+
+    if action == "messages":
+        team_name = parts[1] if len(parts) >= 2 else None
+        messages = manager.mailbox.list(team_name=team_name)
+        if not messages:
+            ctx.ui.add_system_message("No team messages yet.")
+            return
+        lines = ["Team messages:"]
+        for message in messages[-10:]:
+            lines.append(f"  {message.id} {message.team_name}: {message.sender} -> {message.recipient}: {message.content}")
+        ctx.ui.add_system_message("\n".join(lines))
+        return
+
+    ctx.ui.add_system_message("Usage: /team [list|create <name> [members]|delete <name>|send <team>/<recipient> <message>|messages [team]]")
+
+
 async def handle_compact(ctx: CommandContext) -> None:
     if ctx.agent is None or ctx.conversation is None:
         ctx.ui.add_system_message("No active conversation to compact.")
@@ -396,6 +454,15 @@ WORKTREE_COMMAND = Command(
     usage="/worktree [list|current|create <name>|cleanup]",
     type=CommandType.LOCAL,
     handler=handle_worktree,
+)
+
+TEAM_COMMAND = Command(
+    name="team",
+    aliases=["teams"],
+    description="Manage in-process Mini Code teams",
+    usage="/team [list|create|delete|send|messages]",
+    type=CommandType.LOCAL,
+    handler=handle_team,
 )
 
 MCP_COMMAND = Command(

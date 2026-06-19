@@ -48,6 +48,7 @@ from mini_code.permissions import (
 )
 from mini_code.skills import SkillLoader
 from mini_code.tasks import TaskManager
+from mini_code.teams import TeamManager
 from mini_code.tools import create_default_registry
 from mini_code.trace import TraceManager
 from mini_code.worktree import WorktreeManager
@@ -211,6 +212,7 @@ class MiniCodeApp(App):
         self.agent_loader = AgentLoader(self.work_dir)
         self.trace_manager = TraceManager(self.work_dir)
         self.task_manager = TaskManager(self.trace_manager)
+        self.team_manager = TeamManager()
         self.worktree_manager = WorktreeManager(
             self.work_dir,
             config=self.worktree_config,
@@ -255,6 +257,7 @@ class MiniCodeApp(App):
             file_history=FileHistory(self.work_dir, "interactive"),
             agent_loader=self.agent_loader,
             task_manager=self.task_manager,
+            team_manager=self.team_manager,
             work_dir=self.work_dir,
         )
         self.mcp_manager.load_configs(self.mcp_servers)
@@ -365,6 +368,7 @@ class MiniCodeApp(App):
                 "skill_loader": self.skill_loader,
                 "agent_loader": self.agent_loader,
                 "task_manager": self.task_manager,
+                "team_manager": self.team_manager,
                 "trace_manager": self.trace_manager,
                 "worktree_manager": self.worktree_manager,
             },
