@@ -22,6 +22,8 @@ from mini_code.agent import (
 from mini_code.client import LLMClient
 from mini_code.conversation import ConversationManager
 from mini_code.events import StreamEnd, StreamEvent, TextDelta, ToolCallComplete
+from mini_code.hooks import HookEngine
+from mini_code.hooks.models import HookAction, HookDefinition
 from mini_code.memory import SessionManager
 from mini_code.permissions import (
     DangerousCommandDetector,
@@ -325,6 +327,80 @@ def test_agent_persists_messages_to_session(tmp_path: Path) -> None:
     assert resumed is not None
     assert resumed.conversation.history[-1].content == "Hello."
     resumed.session.close()
+
+
+def test_agent_collects_post_tool_hook_prompt(tmp_path: Path) -> None:
+    path = tmp_path / "README.md"
+    path.write_text("Mini Code", encoding="utf-8")
+    client = MockLLMClient(
+        [
+            [
+                ToolCallComplete("t1", "ReadFile", {"file_path": str(path)}),
+                StreamEnd("end_turn", input_tokens=1, output_tokens=1),
+            ],
+            [TextDelta("Done."), StreamEnd("end_turn", input_tokens=1, output_tokens=1)],
+        ]
+    )
+    hook_engine = HookEngine(
+        [
+            HookDefinition(
+                event="post_tool_use",
+                matcher={"tool_name": "ReadFile"},
+                actions=[HookAction(type="prompt", value="read hook")],
+            )
+        ]
+    )
+    agent = Agent(
+        client,
+        create_default_registry(),
+        "anthropic",
+        work_dir=str(tmp_path),
+        hook_engine=hook_engine,
+    )
+    conv = ConversationManager()
+    conv.add_user_message("Read README")
+
+    result = grouped(collect_events(agent, conv))
+
+    assert result["tool_result"][0].is_error is False
+    assert "read hook" in agent._hook_prompts
+
+
+def test_agent_appends_post_tool_hook_output(tmp_path: Path) -> None:
+    path = tmp_path / "README.md"
+    path.write_text("Mini Code", encoding="utf-8")
+    client = MockLLMClient(
+        [
+            [
+                ToolCallComplete("t1", "ReadFile", {"file_path": str(path)}),
+                StreamEnd("end_turn", input_tokens=1, output_tokens=1),
+            ],
+            [TextDelta("Done."), StreamEnd("end_turn", input_tokens=1, output_tokens=1)],
+        ]
+    )
+    hook_engine = HookEngine(
+        [
+            HookDefinition(
+                event="post_tool_use",
+                matcher={"tool_name": "ReadFile"},
+                actions=[HookAction(type="command", value="python -c \"print('hooked')\"")],
+            )
+        ]
+    )
+    agent = Agent(
+        client,
+        create_default_registry(),
+        "anthropic",
+        work_dir=str(tmp_path),
+        hook_engine=hook_engine,
+    )
+    conv = ConversationManager()
+    conv.add_user_message("Read README")
+
+    result = grouped(collect_events(agent, conv))
+
+    assert "Hook output:" in result["tool_result"][0].output
+    assert "hooked" in result["tool_result"][0].output
 
 
 def test_partition_tool_calls_groups_concurrent_reads() -> None:

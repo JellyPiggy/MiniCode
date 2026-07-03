@@ -65,6 +65,7 @@ def main() -> None:
         permission_mode=mode,
         mcp_servers=config.mcp_servers,
         worktree_config=config.worktree,
+        raw_hooks=config.raw_hooks,
     )
     app.run()
 
@@ -74,6 +75,7 @@ async def _run_prompt(config, permission_mode: PermissionMode, prompt: str) -> N
     from mini_code.agents import AgentLoader
     from mini_code.client import create_client, resolve_context_window
     from mini_code.conversation import ConversationManager
+    from mini_code.hooks import HookEngine, load_hooks
     from mini_code.instructions import load_instructions
     from mini_code.permissions import (
         DangerousCommandDetector,
@@ -117,6 +119,7 @@ async def _run_prompt(config, permission_mode: PermissionMode, prompt: str) -> N
         work_dir=work_dir,
     )
     mcp_manager = MCPManager()
+    hook_engine = HookEngine(load_hooks(config.raw_hooks))
     mcp_manager.load_configs(config.mcp_servers)
     for error in await mcp_manager.register_all_tools(registry):
         print(f"Warning: {error}", file=sys.stderr)
@@ -130,6 +133,7 @@ async def _run_prompt(config, permission_mode: PermissionMode, prompt: str) -> N
             permission_checker=checker,
             context_window=provider.get_context_window(),
             instructions_content=load_instructions(work_dir),
+            hook_engine=hook_engine,
         )
         agent.set_skill_catalog(skill_loader.catalog_text())
         agent.set_agent_catalog(agent_loader.catalog_text())

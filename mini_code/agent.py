@@ -30,6 +30,7 @@ from mini_code.events import (
     ThinkingDelta,
     ToolCallComplete,
 )
+from mini_code.hooks import HookEngine
 from mini_code.permissions import PermissionChecker, PermissionMode, Rule, extract_content
 from mini_code.prompts import build_environment_context, build_system_prompt
 from mini_code.tools import ToolRegistry
@@ -217,6 +218,7 @@ class Agent:
         permission_checker: PermissionChecker | None = None,
         context_window: int = 200_000,
         instructions_content: str = "",
+        hook_engine: HookEngine | None = None,
     ) -> None:
         self.client = client
         self.registry = registry
@@ -229,6 +231,8 @@ class Agent:
         )
         self.context_window = context_window
         self.instructions_content = instructions_content
+        self.hook_engine = hook_engine
+        self._hook_prompts: list[str] = []
         self.total_input_tokens = 0
         self.total_output_tokens = 0
         self.active_skills: dict[str, str] = {}
@@ -260,6 +264,12 @@ class Agent:
         self._agent_catalog = catalog
 
     async def run(self, conversation: ConversationManager) -> AsyncIterator[AgentEvent]:
+        if self.hook_engine is not None:
+            start_hooks = await self.hook_engine.run(
+                "session_start",
+                {"work_dir": self.work_dir},
+            )
+            self._hook_prompts.extend(start_hooks.prompts)
         env_context = build_environment_context(
             self.work_dir,
             active_skills=self.active_skills,
@@ -272,7 +282,14 @@ class Agent:
         consecutive_unknown = 0
 
         for iteration in range(1, self.max_iterations + 1):
+            if self.hook_engine is not None:
+                turn_hooks = await self.hook_engine.run(
+                    "turn_start",
+                    {"work_dir": self.work_dir, "iteration": iteration},
+                )
+                self._hook_prompts.extend(turn_hooks.prompts)
             system = build_system_prompt(
+                hook_prompts=self._hook_prompts,
                 custom_instructions=self.instructions_content,
                 work_dir=self.work_dir,
             )
@@ -453,6 +470,16 @@ class Agent:
 
         try:
             params = _parse_params(tool.params_model, call.arguments)
+            if self.hook_engine is not None:
+                await self.hook_engine.run(
+                    "pre_tool_use",
+                    {
+                        "tool_name": call.tool_name,
+                        "tool_id": call.tool_id,
+                        "arguments": call.arguments,
+                        "work_dir": self.work_dir,
+                    },
+                )
             result = await tool.execute(params)
         except ValidationError as exc:
             result = ToolResult(
@@ -461,6 +488,22 @@ class Agent:
             )
         except Exception as exc:
             result = ToolResult(output=f"Tool execution error: {exc}", is_error=True)
+
+        if self.hook_engine is not None:
+            hook_result = await self.hook_engine.run(
+                "post_tool_use",
+                {
+                    "tool_name": call.tool_name,
+                    "tool_id": call.tool_id,
+                    "arguments": call.arguments,
+                    "output": result.output,
+                    "is_error": result.is_error,
+                    "work_dir": self.work_dir,
+                },
+            )
+            self._hook_prompts.extend(hook_result.prompts)
+            if hook_result.outputs:
+                result.output += "\n\nHook output:\n" + "\n".join(hook_result.outputs)
 
         return _ToolExecResult(
             tool_id=call.tool_id,

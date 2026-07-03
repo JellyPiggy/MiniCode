@@ -35,6 +35,7 @@ from mini_code.commands.handlers import register_all_commands
 from mini_code.config import MCPServerConfig, ProviderConfig
 from mini_code.conversation import ConversationManager
 from mini_code.filehistory import FileHistory
+from mini_code.hooks import HookEngine, load_hooks
 from mini_code.instructions import load_instructions
 from mini_code.memory import MemoryManager, Session, SessionManager
 from mini_code.mcp import MCPManager
@@ -189,6 +190,7 @@ class MiniCodeApp(App):
         permission_mode: PermissionMode = PermissionMode.DEFAULT,
         mcp_servers: list[MCPServerConfig] | None = None,
         worktree_config: Any = None,
+        raw_hooks: list[dict[str, Any]] | None = None,
         **kwargs: Any,
     ) -> None:
         super().__init__(**kwargs)
@@ -196,6 +198,7 @@ class MiniCodeApp(App):
         self.permission_mode = permission_mode
         self.mcp_servers = mcp_servers or []
         self.worktree_config = worktree_config
+        self.hook_engine = HookEngine(load_hooks(raw_hooks or []))
         self.work_dir = os.getcwd()
         self.conversation = ConversationManager()
         self.agent: Agent | None = None
@@ -271,6 +274,7 @@ class MiniCodeApp(App):
             permission_checker=checker,
             context_window=provider.get_context_window(),
             instructions_content=load_instructions(self.work_dir),
+            hook_engine=self.hook_engine,
         )
         self.agent.session = self.session
         self.agent.set_skill_catalog(self.skill_loader.catalog_text())
