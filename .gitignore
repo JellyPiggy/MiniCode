@@ -12,4 +12,7 @@ build/
 .mini_code/
 .claude/
 CLAUDE.md
+AGENTS.md
+MINI_CODE.md
+MINI_CODE_ROADMAP.md
 config.yaml
